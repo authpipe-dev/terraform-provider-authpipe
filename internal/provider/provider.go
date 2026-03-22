@@ -82,6 +82,7 @@ func (p *AuthpipeProvider) Configure(ctx context.Context, req provider.Configure
 
 func (p *AuthpipeProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		NewWorkspaceResource,
 		NewProviderConfigResource,
 		NewApiKeyResource,
 	}
@@ -89,6 +90,7 @@ func (p *AuthpipeProvider) Resources(ctx context.Context) []func() resource.Reso
 
 func (p *AuthpipeProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		NewProviderDataSource,
 		NewInstallationDataSource,
 		NewConnectionDataSource,
 	}
