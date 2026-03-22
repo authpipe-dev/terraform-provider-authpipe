@@ -1,0 +1,39 @@
+package provider
+
+import (
+	"context"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+type ConnectionDataSource struct{}
+type ConnectionDataSourceModel struct {
+	ID             types.String `tfsdk:"id"`
+	ProviderID     types.String `tfsdk:"provider_id"`
+	ExternalUserID types.String `tfsdk:"external_user_id"`
+	Status         types.String `tfsdk:"status"`
+}
+
+func NewConnectionDataSource() datasource.DataSource { return &ConnectionDataSource{} }
+
+func (d *ConnectionDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_connection"
+}
+
+func (d *ConnectionDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Look up an Authpipe connection.",
+		Attributes: map[string]schema.Attribute{
+			"id":               schema.StringAttribute{Required: true},
+			"provider_id":      schema.StringAttribute{Computed: true},
+			"external_user_id": schema.StringAttribute{Computed: true},
+			"status":           schema.StringAttribute{Computed: true},
+		},
+	}
+}
+
+func (d *ConnectionDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	// Stub
+}

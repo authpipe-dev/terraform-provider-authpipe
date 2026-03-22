@@ -1,0 +1,6 @@
+terraform-provider-authpipe
+dist/
+.terraform/
+*.tfstate
+*.tfstate.backup
+.env
