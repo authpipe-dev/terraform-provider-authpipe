@@ -67,8 +67,16 @@ func (r *WorkspaceResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	// Create workspace via controlplane API
-	plan.ID = types.StringValue("ws_" + plan.Name.ValueString())
+	ws, err := r.client.CreateWorkspace(ctx, &authpipe.CreateWorkspaceParams{
+		Name: plan.Name.ValueString(),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Create Workspace Failed", err.Error())
+		return
+	}
+
+	plan.ID = types.StringValue(ws.ID)
+	plan.Name = types.StringValue(ws.Name)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -78,6 +86,14 @@ func (r *WorkspaceResource) Read(ctx context.Context, req resource.ReadRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ws, err := r.client.GetWorkspace(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Read Workspace Failed", err.Error())
+		return
+	}
+
+	state.Name = types.StringValue(ws.Name)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -87,11 +103,38 @@ func (r *WorkspaceResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	var state WorkspaceResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	ws, err := r.client.UpdateWorkspace(ctx, state.ID.ValueString(), &authpipe.UpdateWorkspaceParams{
+		Name: plan.Name.ValueString(),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Update Workspace Failed", err.Error())
+		return
+	}
+
+	plan.ID = state.ID
+	plan.Name = types.StringValue(ws.Name)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *WorkspaceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	// Remove from state
+	var state WorkspaceResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	err := r.client.DeleteWorkspace(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Delete Workspace Failed", err.Error())
+		return
+	}
 }
 
 func (r *WorkspaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

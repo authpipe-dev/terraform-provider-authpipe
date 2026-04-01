@@ -59,10 +59,14 @@ func (d *ProviderDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	// Look up from provider catalog via API
-	// The providers endpoint returns the catalog list
-	config.Name = types.StringValue(config.ID.ValueString())
-	config.Category = types.StringValue("")
+	p, err := d.client.GetProvider(ctx, config.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Read Provider Failed", err.Error())
+		return
+	}
+
+	config.Name = types.StringValue(p.Name)
+	config.Category = types.StringValue(p.Category)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

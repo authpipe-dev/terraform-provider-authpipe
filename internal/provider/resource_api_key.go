@@ -23,6 +23,7 @@ type ApiKeyResourceModel struct {
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
 	Environment types.String `tfsdk:"environment"`
+	Key         types.String `tfsdk:"key"`
 	KeyPrefix   types.String `tfsdk:"key_prefix"`
 }
 
@@ -62,9 +63,15 @@ func (r *ApiKeyResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Description:   "Environment (production or development).",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
+			"key": schema.StringAttribute{
+				Computed:    true,
+				Sensitive:   true,
+				Description: "Full API key. Only available at creation time.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"key_prefix": schema.StringAttribute{
-				Computed:  true,
-				Sensitive: true,
+				Computed:    true,
+				Description: "Masked key prefix for identification.",
 			},
 		},
 	}
@@ -77,9 +84,18 @@ func (r *ApiKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	plan.ID = types.StringValue("key_" + plan.Name.ValueString())
-	plan.KeyPrefix = types.StringValue("ap_" + plan.Environment.ValueString()[:4] + "_")
+	result, err := r.client.CreateApiKey(ctx, &authpipe.CreateApiKeyParams{
+		Name:        plan.Name.ValueString(),
+		Environment: plan.Environment.ValueString(),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Create API Key Failed", err.Error())
+		return
+	}
 
+	plan.ID = types.StringValue(result.ID)
+	plan.Key = types.StringValue(result.Key)
+	plan.KeyPrefix = types.StringValue(result.KeyPrefix)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -89,13 +105,34 @@ func (r *ApiKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	ak, err := r.client.GetApiKey(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Read API Key Failed", err.Error())
+		return
+	}
+
+	state.Name = types.StringValue(ak.Name)
+	state.Environment = types.StringValue(ak.Environment)
+	state.KeyPrefix = types.StringValue(ak.KeyPrefix)
+	// key is preserved from state — API only returns it on creation
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (r *ApiKeyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("Update Not Supported", "API keys cannot be updated; delete and recreate instead")
+	resp.Diagnostics.AddError("Update Not Supported", "API keys cannot be updated; delete and recreate instead.")
 }
 
 func (r *ApiKeyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	// Remove from state — API key deletion handled by RequiresReplace
+	var state ApiKeyResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	err := r.client.RevokeApiKey(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Revoke API Key Failed", err.Error())
+		return
+	}
 }

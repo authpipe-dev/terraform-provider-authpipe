@@ -20,11 +20,12 @@ type ProviderConfigResource struct {
 }
 
 type ProviderConfigResourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProviderID  types.String `tfsdk:"provider_id"`
-	ClientID    types.String `tfsdk:"client_id"`
-	CallbackURL types.String `tfsdk:"callback_url"`
-	Enabled     types.Bool   `tfsdk:"enabled"`
+	ID           types.String `tfsdk:"id"`
+	ProviderID   types.String `tfsdk:"provider_id"`
+	ClientID     types.String `tfsdk:"client_id"`
+	ClientSecret types.String `tfsdk:"client_secret"`
+	CallbackURL  types.String `tfsdk:"callback_url"`
+	Enabled      types.Bool   `tfsdk:"enabled"`
 }
 
 func NewProviderConfigResource() resource.Resource { return &ProviderConfigResource{} }
@@ -58,9 +59,23 @@ func (r *ProviderConfigResource) Schema(ctx context.Context, req resource.Schema
 				Description:   "Provider slug (e.g., github, slack).",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
-			"client_id":    schema.StringAttribute{Required: true, Description: "OAuth client ID."},
-			"callback_url": schema.StringAttribute{Required: true, Description: "OAuth callback URL."},
-			"enabled":      schema.BoolAttribute{Optional: true, Computed: true},
+			"client_id": schema.StringAttribute{
+				Required:    true,
+				Description: "OAuth client ID.",
+			},
+			"client_secret": schema.StringAttribute{
+				Required:    true,
+				Sensitive:   true,
+				Description: "OAuth client secret. Write-only; not returned by the API after creation.",
+			},
+			"callback_url": schema.StringAttribute{
+				Required:    true,
+				Description: "OAuth callback URL.",
+			},
+			"enabled": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+			},
 		},
 	}
 }
@@ -72,21 +87,25 @@ func (r *ProviderConfigResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	result, err := r.client.CreateAuthSession(ctx, &authpipe.CreateAuthSessionParams{
-		Provider:    plan.ProviderID.ValueString(),
-		UserID:      "terraform",
-		RedirectURL: plan.CallbackURL.ValueString(),
+	enabled := true
+	if !plan.Enabled.IsNull() && !plan.Enabled.IsUnknown() {
+		enabled = plan.Enabled.ValueBool()
+	}
+
+	pc, err := r.client.CreateProviderConfig(ctx, &authpipe.CreateProviderConfigParams{
+		ProviderID:   plan.ProviderID.ValueString(),
+		ClientID:     plan.ClientID.ValueString(),
+		ClientSecret: plan.ClientSecret.ValueString(),
+		CallbackURL:  plan.CallbackURL.ValueString(),
+		Enabled:      enabled,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Create Provider Config Failed", err.Error())
 		return
 	}
 
-	plan.ID = types.StringValue(result.SessionID)
-	if plan.Enabled.IsNull() {
-		plan.Enabled = types.BoolValue(true)
-	}
-
+	plan.ID = types.StringValue(pc.ID)
+	plan.Enabled = types.BoolValue(pc.Enabled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -96,7 +115,18 @@ func (r *ProviderConfigResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Read from API and update state — for now, keep existing state
+
+	pc, err := r.client.GetProviderConfig(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Read Provider Config Failed", err.Error())
+		return
+	}
+
+	state.ProviderID = types.StringValue(pc.ProviderID)
+	state.ClientID = types.StringValue(pc.ClientID)
+	state.CallbackURL = types.StringValue(pc.CallbackURL)
+	state.Enabled = types.BoolValue(pc.Enabled)
+	// client_secret is write-only; preserve from state (API returns masked value)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -106,7 +136,27 @@ func (r *ProviderConfigResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Update via API — for now, accept the plan
+
+	var state ProviderConfigResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	enabled := plan.Enabled.ValueBoolPointer()
+	pc, err := r.client.UpdateProviderConfig(ctx, state.ID.ValueString(), &authpipe.UpdateProviderConfigParams{
+		ClientID:     plan.ClientID.ValueString(),
+		ClientSecret: plan.ClientSecret.ValueString(),
+		CallbackURL:  plan.CallbackURL.ValueString(),
+		Enabled:      enabled,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Update Provider Config Failed", err.Error())
+		return
+	}
+
+	plan.ID = state.ID
+	plan.Enabled = types.BoolValue(pc.Enabled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -116,5 +166,10 @@ func (r *ProviderConfigResource) Delete(ctx context.Context, req resource.Delete
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Delete via API — for now, just remove from state
+
+	err := r.client.DeleteProviderConfig(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Delete Provider Config Failed", err.Error())
+		return
+	}
 }
