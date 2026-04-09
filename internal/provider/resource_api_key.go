@@ -5,10 +5,12 @@ import (
 	"fmt"
 
 	authpipe "github.com/authpipe-dev/authpipe-go"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -20,11 +22,11 @@ type ApiKeyResource struct {
 }
 
 type ApiKeyResourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Environment types.String `tfsdk:"environment"`
-	Key         types.String `tfsdk:"key"`
-	KeyPrefix   types.String `tfsdk:"key_prefix"`
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Role      types.String `tfsdk:"role"`
+	Key       types.String `tfsdk:"key"`
+	CreatedAt types.String `tfsdk:"created_at"`
 }
 
 func NewApiKeyResource() resource.Resource { return &ApiKeyResource{} }
@@ -58,10 +60,13 @@ func (r *ApiKeyResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Description:   "API key name.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
-			"environment": schema.StringAttribute{
+			"role": schema.StringAttribute{
 				Required:      true,
-				Description:   "Environment (production or development).",
+				Description:   "API key role: secret or publishable.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators: []validator.String{
+					stringvalidator.OneOf("secret", "publishable"),
+				},
 			},
 			"key": schema.StringAttribute{
 				Computed:    true,
@@ -69,9 +74,9 @@ func (r *ApiKeyResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Description: "Full API key. Only available at creation time.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"key_prefix": schema.StringAttribute{
+			"created_at": schema.StringAttribute{
 				Computed:    true,
-				Description: "Masked key prefix for identification.",
+				Description: "When the API key was created.",
 			},
 		},
 	}
@@ -85,8 +90,8 @@ func (r *ApiKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 
 	result, err := r.client.CreateApiKey(ctx, &authpipe.CreateApiKeyParams{
-		Name:        plan.Name.ValueString(),
-		Environment: plan.Environment.ValueString(),
+		Name: plan.Name.ValueString(),
+		Role: plan.Role.ValueString(),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Create API Key Failed", err.Error())
@@ -95,7 +100,16 @@ func (r *ApiKeyResource) Create(ctx context.Context, req resource.CreateRequest,
 
 	plan.ID = types.StringValue(result.ID)
 	plan.Key = types.StringValue(result.Key)
-	plan.KeyPrefix = types.StringValue(result.KeyPrefix)
+
+	// Read back to get created_at
+	ak, err := r.client.GetApiKey(ctx, result.ID)
+	if err != nil {
+		// Non-fatal: key was created, just can't get metadata
+		plan.CreatedAt = types.StringValue("")
+	} else {
+		plan.CreatedAt = types.StringValue(ak.CreatedAt)
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -113,8 +127,8 @@ func (r *ApiKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	state.Name = types.StringValue(ak.Name)
-	state.Environment = types.StringValue(ak.Environment)
-	state.KeyPrefix = types.StringValue(ak.KeyPrefix)
+	state.Role = types.StringValue(ak.Role)
+	state.CreatedAt = types.StringValue(ak.CreatedAt)
 	// key is preserved from state — API only returns it on creation
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

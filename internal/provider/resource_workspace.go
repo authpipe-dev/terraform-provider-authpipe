@@ -22,8 +22,10 @@ type WorkspaceResource struct {
 }
 
 type WorkspaceResourceModel struct {
-	ID   types.String `tfsdk:"id"`
-	Name types.String `tfsdk:"name"`
+	ID        types.String `tfsdk:"id"`
+	Name      types.String `tfsdk:"name"`
+	Tier      types.String `tfsdk:"tier"`
+	CreatedAt types.String `tfsdk:"created_at"`
 }
 
 func NewWorkspaceResource() resource.Resource { return &WorkspaceResource{} }
@@ -46,15 +48,24 @@ func (r *WorkspaceResource) Metadata(ctx context.Context, req resource.MetadataR
 
 func (r *WorkspaceResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an Authpipe workspace.",
+		Description: "Manages an Authpipe workspace. Workspaces are created externally (e.g., via Clerk webhook). Use terraform import to adopt an existing workspace.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Required:      true,
+				Description:   "Workspace ID. Workspaces cannot be created via API; import an existing workspace by ID.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "Workspace display name.",
+			},
+			"tier": schema.StringAttribute{
+				Computed:    true,
+				Description: "Workspace tier (e.g., free, pro).",
+			},
+			"created_at": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the workspace was created.",
 			},
 		},
 	}
@@ -67,16 +78,28 @@ func (r *WorkspaceResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	ws, err := r.client.CreateWorkspace(ctx, &authpipe.CreateWorkspaceParams{
-		Name: plan.Name.ValueString(),
-	})
+	// Workspaces cannot be created via API. The user provides the ID of an
+	// existing workspace and we adopt it by reading + optionally updating name.
+	ws, err := r.client.GetWorkspace(ctx, plan.ID.ValueString())
 	if err != nil {
-		resp.Diagnostics.AddError("Create Workspace Failed", err.Error())
+		resp.Diagnostics.AddError("Workspace Not Found", fmt.Sprintf("Cannot find workspace %s. Workspaces are created externally (e.g., via Clerk webhook): %s", plan.ID.ValueString(), err.Error()))
 		return
 	}
 
-	plan.ID = types.StringValue(ws.ID)
+	// Update name if different from current
+	if plan.Name.ValueString() != ws.Name {
+		ws, err = r.client.UpdateWorkspace(ctx, plan.ID.ValueString(), &authpipe.UpdateWorkspaceParams{
+			Name: plan.Name.ValueString(),
+		})
+		if err != nil {
+			resp.Diagnostics.AddError("Update Workspace Failed", err.Error())
+			return
+		}
+	}
+
 	plan.Name = types.StringValue(ws.Name)
+	plan.Tier = types.StringValue(ws.Tier)
+	plan.CreatedAt = types.StringValue(ws.CreatedAt)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -94,6 +117,8 @@ func (r *WorkspaceResource) Read(ctx context.Context, req resource.ReadRequest, 
 	}
 
 	state.Name = types.StringValue(ws.Name)
+	state.Tier = types.StringValue(ws.Tier)
+	state.CreatedAt = types.StringValue(ws.CreatedAt)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -120,21 +145,14 @@ func (r *WorkspaceResource) Update(ctx context.Context, req resource.UpdateReque
 
 	plan.ID = state.ID
 	plan.Name = types.StringValue(ws.Name)
+	plan.Tier = types.StringValue(ws.Tier)
+	plan.CreatedAt = types.StringValue(ws.CreatedAt)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *WorkspaceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state WorkspaceResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	err := r.client.DeleteWorkspace(ctx, state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Delete Workspace Failed", err.Error())
-		return
-	}
+	// Workspaces are managed externally; removing from state only.
+	// No API delete call — the workspace continues to exist.
 }
 
 func (r *WorkspaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -22,6 +22,9 @@ type InstallationDataSourceModel struct {
 	ProviderID             types.String `tfsdk:"provider_id"`
 	ProviderInstallationID types.String `tfsdk:"provider_installation_id"`
 	Status                 types.String `tfsdk:"status"`
+	InstalledBy            types.String `tfsdk:"installed_by"`
+	InstalledAt            types.String `tfsdk:"installed_at"`
+	TokenExpiresAt         types.String `tfsdk:"token_expires_at"`
 }
 
 func NewInstallationDataSource() datasource.DataSource { return &InstallationDataSource{} }
@@ -50,6 +53,9 @@ func (d *InstallationDataSource) Schema(ctx context.Context, req datasource.Sche
 			"provider_id":              schema.StringAttribute{Computed: true},
 			"provider_installation_id": schema.StringAttribute{Computed: true},
 			"status":                   schema.StringAttribute{Computed: true},
+			"installed_by":             schema.StringAttribute{Computed: true, Description: "User who installed the app."},
+			"installed_at":             schema.StringAttribute{Computed: true, Description: "When the app was installed."},
+			"token_expires_at":         schema.StringAttribute{Computed: true, Description: "When the installation token expires."},
 		},
 	}
 }
@@ -70,6 +76,19 @@ func (d *InstallationDataSource) Read(ctx context.Context, req datasource.ReadRe
 	config.ProviderID = types.StringValue(inst.ProviderID)
 	config.ProviderInstallationID = types.StringValue(inst.ProviderInstallationID)
 	config.Status = types.StringValue(inst.Status)
+	config.InstalledAt = types.StringValue(inst.InstalledAt)
+
+	if inst.InstalledBy != nil {
+		config.InstalledBy = types.StringValue(*inst.InstalledBy)
+	} else {
+		config.InstalledBy = types.StringNull()
+	}
+
+	if inst.TokenExpiresAt != nil {
+		config.TokenExpiresAt = types.StringValue(*inst.TokenExpiresAt)
+	} else {
+		config.TokenExpiresAt = types.StringNull()
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

@@ -85,6 +85,8 @@ func (p *AuthpipeProvider) Resources(ctx context.Context) []func() resource.Reso
 		NewWorkspaceResource,
 		NewProviderConfigResource,
 		NewApiKeyResource,
+		NewWebhookConfigResource,
+		NewCustomProviderResource,
 	}
 }
 

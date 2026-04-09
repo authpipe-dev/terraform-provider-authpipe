@@ -18,9 +18,16 @@ type ProviderDataSource struct {
 }
 
 type ProviderDataSourceModel struct {
-	ID       types.String `tfsdk:"id"`
-	Name     types.String `tfsdk:"name"`
-	Category types.String `tfsdk:"category"`
+	ID               types.String `tfsdk:"id"`
+	Name             types.String `tfsdk:"name"`
+	Logo             types.String `tfsdk:"logo"`
+	Category         types.String `tfsdk:"category"`
+	Tags             types.List   `tfsdk:"tags"`
+	Verified         types.Bool   `tfsdk:"verified"`
+	Description      types.String `tfsdk:"description"`
+	AuthUser         types.Bool   `tfsdk:"auth_user"`
+	AuthInstallation types.Bool   `tfsdk:"auth_installation"`
+	AuthAPIKey       types.Bool   `tfsdk:"auth_api_key"`
 }
 
 func NewProviderDataSource() datasource.DataSource { return &ProviderDataSource{} }
@@ -45,9 +52,16 @@ func (d *ProviderDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 	resp.Schema = schema.Schema{
 		Description: "Look up a provider from the Authpipe catalog.",
 		Attributes: map[string]schema.Attribute{
-			"id":       schema.StringAttribute{Required: true, Description: "Provider slug (e.g., github, slack)."},
-			"name":     schema.StringAttribute{Computed: true},
-			"category": schema.StringAttribute{Computed: true},
+			"id":               schema.StringAttribute{Required: true, Description: "Provider slug (e.g., github, slack)."},
+			"name":             schema.StringAttribute{Computed: true},
+			"logo":             schema.StringAttribute{Computed: true, Description: "URL to the provider logo."},
+			"category":         schema.StringAttribute{Computed: true},
+			"tags":             schema.ListAttribute{Computed: true, ElementType: types.StringType},
+			"verified":         schema.BoolAttribute{Computed: true, Description: "Whether the provider is verified by Authpipe."},
+			"description":      schema.StringAttribute{Computed: true},
+			"auth_user":        schema.BoolAttribute{Computed: true, Description: "Supports user-level OAuth."},
+			"auth_installation": schema.BoolAttribute{Computed: true, Description: "Supports app/installation-level auth."},
+			"auth_api_key":     schema.BoolAttribute{Computed: true, Description: "Supports API key auth."},
 		},
 	}
 }
@@ -66,7 +80,21 @@ func (d *ProviderDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 
 	config.Name = types.StringValue(p.Name)
+	config.Logo = types.StringValue(p.Logo)
 	config.Category = types.StringValue(p.Category)
+	config.Verified = types.BoolValue(p.Verified)
+	config.Description = types.StringValue(p.Description)
+	config.AuthUser = types.BoolValue(p.AuthUser)
+	config.AuthInstallation = types.BoolValue(p.AuthInstallation)
+	config.AuthAPIKey = types.BoolValue(p.AuthAPIKey)
+
+	if len(p.Tags) > 0 {
+		tagVals, diags := types.ListValueFrom(ctx, types.StringType, p.Tags)
+		resp.Diagnostics.Append(diags...)
+		config.Tags = tagVals
+	} else {
+		config.Tags = types.ListNull(types.StringType)
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

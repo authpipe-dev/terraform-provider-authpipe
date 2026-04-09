@@ -14,13 +14,13 @@ func TestAccApiKeyResource_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccApiKeyConfig("production", "production"),
+				Config: testAccApiKeyConfig("production", "secret"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("authpipe_api_key.test", "id"),
 					resource.TestCheckResourceAttr("authpipe_api_key.test", "name", "production"),
-					resource.TestCheckResourceAttr("authpipe_api_key.test", "environment", "production"),
+					resource.TestCheckResourceAttr("authpipe_api_key.test", "role", "secret"),
 					resource.TestCheckResourceAttrSet("authpipe_api_key.test", "key"),
-					resource.TestCheckResourceAttrSet("authpipe_api_key.test", "key_prefix"),
+					resource.TestCheckResourceAttrSet("authpipe_api_key.test", "created_at"),
 				),
 			},
 		},
@@ -35,13 +35,13 @@ func TestAccApiKeyResource_recreateOnNameChange(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccApiKeyConfig("original", "production"),
+				Config: testAccApiKeyConfig("original", "secret"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("authpipe_api_key.test", "name", "original"),
 				),
 			},
 			{
-				Config: testAccApiKeyConfig("renamed", "production"),
+				Config: testAccApiKeyConfig("renamed", "secret"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("authpipe_api_key.test", "name", "renamed"),
 				),
@@ -50,7 +50,7 @@ func TestAccApiKeyResource_recreateOnNameChange(t *testing.T) {
 	})
 }
 
-func TestAccApiKeyResource_development(t *testing.T) {
+func TestAccApiKeyResource_publishable(t *testing.T) {
 	testMockServer(t)
 
 	resource.Test(t, resource.TestCase{
@@ -58,20 +58,20 @@ func TestAccApiKeyResource_development(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccApiKeyConfig("dev-key", "development"),
+				Config: testAccApiKeyConfig("frontend", "publishable"),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("authpipe_api_key.test", "environment", "development"),
+					resource.TestCheckResourceAttr("authpipe_api_key.test", "role", "publishable"),
 				),
 			},
 		},
 	})
 }
 
-func testAccApiKeyConfig(name, environment string) string {
+func testAccApiKeyConfig(name, role string) string {
 	return `
 resource "authpipe_api_key" "test" {
-  name        = "` + name + `"
-  environment = "` + environment + `"
+  name = "` + name + `"
+  role = "` + role + `"
 }
 `
 }

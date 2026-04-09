@@ -20,6 +20,7 @@ func TestAccInstallationDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr("data.authpipe_installation.test", "provider_id", "github"),
 					resource.TestCheckResourceAttr("data.authpipe_installation.test", "provider_installation_id", "12345"),
 					resource.TestCheckResourceAttr("data.authpipe_installation.test", "status", "active"),
+					resource.TestCheckResourceAttrSet("data.authpipe_installation.test", "installed_at"),
 				),
 			},
 		},
