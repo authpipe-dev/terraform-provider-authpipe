@@ -144,6 +144,19 @@ func (r *ProviderConfigResource) Create(ctx context.Context, req resource.Create
 		params.Scopes = scopes
 	}
 
+	if !plan.BotScopes.IsNull() && !plan.BotScopes.IsUnknown() {
+		var botScopes []string
+		resp.Diagnostics.Append(plan.BotScopes.ElementsAs(ctx, &botScopes, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		params.BotScopes = botScopes
+	}
+
+	if !plan.SigningKey.IsNull() && !plan.SigningKey.IsUnknown() {
+		params.SigningKey = plan.SigningKey.ValueString()
+	}
+
 	pc, err := r.client.CreateProviderConfig(ctx, params)
 	if err != nil {
 		resp.Diagnostics.AddError("Create Provider Config Failed", err.Error())
